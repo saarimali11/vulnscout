@@ -56,17 +56,7 @@ Try it on the included demos: `vulnscout scan examples/`
 Finding a risky line is half the story. `vulnscout simulate` takes a small vulnerable function and its
 hardened fix for each rule, hits both with a real payload, and reports what actually happened:
 
-```
-$ vulnscout simulate
-[VS003] SQL injection (login bypass)
-  payload:    ' OR '1'='1
-  vulnerable: COMPROMISED
-  hardened:   BLOCKED
-  evidence:   vulnerable login returned 3 account(s) (alice, bob, admin); parameterized login returned 0
-...
-5/5 attacks compromised the vulnerable code.
-5/5 attacks were blocked by the hardened code.
-```
+![vulnscout simulate attacking vulnerable and hardened code: 5/5 attacks compromise the vulnerable versions, 5/5 are blocked by the fixes](docs/simulate.png)
 
 | Rule | Attack | Vulnerable | Hardened |
 |------|--------|-----------|----------|
@@ -141,9 +131,16 @@ docs/rules.md       # rule reference with fixes
 
 ## What I learned
 
-- How Python's AST represents calls, attributes and imports, and why parsing beats pattern matching for security tooling.
-- Writing each rule test-first made adding new rules fast and safe to refactor (the import-alias refactor touched every rule without breaking any).
-- Most real-world vulnerabilities map cleanly onto a handful of OWASP categories.
+- **Parsing beats pattern matching.** Reading code as a syntax tree means vulnscout flags the real
+  `subprocess.run(..., shell=True)` call and ignores a comment that only mentions it.
+- **Attackers rename things.** `import subprocess as sp` slipped past my first version of the shell rule.
+  Fixing it meant moving alias tracking into a shared base class, and having tests for every rule is what
+  made that refactor safe.
+- **A warning isn't proof.** Building `simulate` changed how I think about findings. Saying `pickle.loads`
+  is dangerous is one thing; watching it run an attacker's function while `json.loads` just returns a dict
+  is another.
+- **Check that your checks actually run.** My CI workflow sat in the wrong folder for weeks, so GitHub never
+  ran it. Now every push runs the tests and the attack simulation.
 
 ## License
 
