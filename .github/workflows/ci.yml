@@ -26,3 +26,6 @@ jobs:
       - run: pip install -e ".[dev]"
       # Run the tests. If any fail, the job fails and shows a red X.
       - run: pytest -v
+      # Attack the hardened fixes with real payloads. If any fix gets
+      # compromised, simulate exits with 1 and the build fails.
+      - run: vulnscout simulate
