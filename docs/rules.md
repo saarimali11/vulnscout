@@ -126,3 +126,32 @@ config = yaml.safe_load(text)       # or yaml.load(text, Loader=yaml.SafeLoader)
 
 Flags every `pickle.load`, even on files you wrote yourself, because the scanner can't
 know where data came from. Known limit: a Loader stored in a variable isn't checked.
+## Attack simulation (`vulnscout simulate`)
+
+The rules above find risky code by reading it. `vulnscout simulate` goes further and
+actually attacks it: for each rule, a small vulnerable function and its hardened fix
+both get hit with a real payload, and the result shows which one held up.
+
+```
+$ vulnscout simulate
+[VS003] SQL injection (login bypass)
+  payload:    ' OR '1'='1
+  vulnerable: COMPROMISED
+  hardened:   BLOCKED
+  evidence:   vulnerable login returned 3 account(s) (alice, bob, admin); parameterized login returned 0
+```
+
+| Rule | Attack | Vulnerable version | Hardened version |
+|------|--------|--------------------|------------------|
+| VS001 | Python code sent as input | `eval()` | `ast.literal_eval()` |
+| VS002 | `; echo ...` appended to a filename | `shell=True` | list args, no shell |
+| VS003 | `' OR '1'='1` login bypass | f-string query | parameterized query |
+| VS005 | precomputed hash lookup table | unsalted MD5 | salted PBKDF2 |
+| VS007 | pickle whose `__reduce__` calls attacker code | `pickle.loads` | `json.loads` |
+
+Everything is sandboxed: in-memory SQLite, and the "malicious" code only does harmless
+things (`os.getcwd()`, `echo`, logging a call). Exit code is 1 if any hardened version
+gets compromised, so it can run in CI as a regression check on the fixes.
+
+Not simulated yet: VS004 (needs git history) and VS006 (needs a man-in-the-middle setup).
+The shell demo is skipped on Windows.

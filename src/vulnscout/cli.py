@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import __version__
 from .scanner import scan_path
+from .simulate import run_simulations
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -30,7 +31,46 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument("path", type=Path)
     # choices= rejects anything except these two values
     scan.add_argument("--format", choices=["text", "json"], default="text")
+
+    # The "simulate" subcommand: vulnscout simulate
+    # Runs real attack payloads against vulnerable vs hardened code (see simulate.py)
+    sim = sub.add_parser("simulate", help="run simulated attacks against vulnerable vs hardened code")
+    sim.add_argument("--format", choices=["text", "json"], default="text")
     return parser
+
+
+def run_simulate(output_format: str) -> int:
+    """Run every simulated attack and print the results.
+
+    Exit code: 0 = every hardened version held up, 1 = at least one got compromised.
+    """
+    results = run_simulations()
+
+    if output_format == "json":
+        # Same trick as the scan output: dataclass -> dict -> JSON
+        print(json.dumps([asdict(r) for r in results], indent=2))
+    else:
+        for r in results:
+            print(f"[{r.rule_id}] {r.attack}")
+            print(f"  payload:    {r.payload}")
+            if r.skipped:
+                print(f"  SKIPPED     {r.evidence}\n")
+                continue
+            # Small helper so both lines read the same way
+            label = lambda hit: "COMPROMISED" if hit else "BLOCKED"
+            print(f"  vulnerable: {label(r.vulnerable_compromised)}")
+            print(f"  hardened:   {label(r.hardened_compromised)}")
+            print(f"  evidence:   {r.evidence}\n")
+
+        # Only count attacks that actually ran on this machine
+        ran = [r for r in results if not r.skipped]
+        got_in = sum(r.vulnerable_compromised for r in ran)
+        held = sum(not r.hardened_compromised for r in ran)
+        print(f"{got_in}/{len(ran)} attacks compromised the vulnerable code.")
+        print(f"{held}/{len(ran)} attacks were blocked by the hardened code.")
+
+    # The thing we actually care about: did any FIX fail?
+    return 1 if any(r.hardened_compromised for r in results) else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,6 +78,10 @@ def main(argv: list[str] | None = None) -> int:
     # argv=None means "use what was typed in the terminal".
     # Tests pass a list instead so they can call main() directly.
     args = build_parser().parse_args(argv)
+
+    # "simulate" doesn't take a path, so handle it before the path check
+    if args.command == "simulate":
+        return run_simulate(args.format)
 
     # Validate input before doing any work
     if not args.path.exists():
